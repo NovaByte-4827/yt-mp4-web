@@ -1,0 +1,163 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>YouTube MP4 Downloader</title>
+  <style>
+    * { box-sizing: border-box; font-family: system-ui, -apple-system, sans-serif; }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      display: grid;
+      place-items: center;
+      background: #0f172a;
+      color: #f8fafc;
+      padding: 1rem;
+    }
+    .card {
+      width: 100%;
+      max-width: 480px;
+      background: #1e293b;
+      padding: 2rem;
+      border-radius: 14px;
+      box-shadow: 0 20px 40px rgba(0, 0, 0, 0.35);
+    }
+    h1 { margin: 0 0 1.25rem; font-size: 1.4rem; }
+    label { display: block; margin-bottom: 0.4rem; font-size: 0.9rem; color: #cbd5e1; }
+    input, select, button {
+      width: 100%;
+      padding: 0.75rem 0.9rem;
+      border-radius: 8px;
+      border: 1px solid #334155;
+      font-size: 0.95rem;
+    }
+    input, select {
+      background: #0f172a;
+      color: #f8fafc;
+      margin-bottom: 1rem;
+    }
+    .row {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 0.75rem;
+    }
+    button {
+      background: #3b82f6;
+      color: #fff;
+      border: none;
+      font-weight: 600;
+      cursor: pointer;
+      transition: background 0.15s ease;
+    }
+    button:hover:not(:disabled) { background: #2563eb; }
+    button:disabled { opacity: 0.6; cursor: not-allowed; }
+    .status {
+      margin-top: 1rem;
+      font-size: 0.9rem;
+      min-height: 1.25rem;
+      color: #94a3b8;
+    }
+    .status.error { color: #f87171; }
+    .status.success { color: #4ade80; }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <h1>YouTube to MP4 (up to 1080p)</h1>
+    <form id="download-form">
+      <label for="url">YouTube Link</label>
+      <input
+        id="url"
+        type="url"
+        placeholder="Paste YouTube video link here"
+        required
+      />
+
+      <label for="quality">Max Resolution</label>
+      <select id="quality">
+        <option value="1080">1080p (Full HD)</option>
+        <option value="720">720p (HD)</option>
+        <option value="480">480p (SD)</option>
+        <option value="360">360p</option>
+      </select>
+
+      <div class="row">
+        <div>
+          <label for="start_time">Start Time (optional)</label>
+          <input id="start_time" type="text" placeholder="e.g. 0:30" />
+        </div>
+        <div>
+          <label for="end_time">End Time (optional)</label>
+          <input id="end_time" type="text" placeholder="e.g. 2:45" />
+        </div>
+      </div>
+
+      <button id="submit-btn" type="submit">Download MP4</button>
+    </form>
+    <div id="status" class="status"></div>
+  </div>
+
+  <script>
+    const form = document.getElementById("download-form");
+    const submitBtn = document.getElementById("submit-btn");
+    const statusEl = document.getElementById("status");
+
+    function getFilename(disposition, fallback) {
+      if (!disposition) return fallback;
+      const utf8Match = disposition.match(/filename\*=UTF-8''([^;]+)/i);
+      if (utf8Match) return decodeURIComponent(utf8Match[1]);
+      const asciiMatch = disposition.match(/filename="?([^";]+)"?/i);
+      return asciiMatch ? asciiMatch[1] : fallback;
+    }
+
+    form.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const url = document.getElementById("url").value.trim();
+      const quality = document.getElementById("quality").value;
+      const start_time = document.getElementById("start_time").value.trim();
+      const end_time = document.getElementById("end_time").value.trim();
+
+      submitBtn.disabled = true;
+      statusEl.className = "status";
+      statusEl.textContent = "Downloading and merging video...";
+
+      try {
+        const res = await fetch("/download", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ url, quality, start_time, end_time }),
+        });
+
+        if (!res.ok) {
+          const err = await res.json().catch(() => ({}));
+          throw new Error(err.error || "Download failed.");
+        }
+
+        const blob = await res.blob();
+        const filename = getFilename(
+          res.headers.get("Content-Disposition"),
+          `video_${quality}p.mp4`
+        );
+
+        const blobUrl = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = blobUrl;
+        a.download = filename;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        URL.revokeObjectURL(blobUrl);
+
+        statusEl.className = "status success";
+        statusEl.textContent = `Downloaded: ${filename}`;
+      } catch (err) {
+        statusEl.className = "status error";
+        statusEl.textContent = err.message;
+      } finally {
+        submitBtn.disabled = false;
+      }
+    });
+  </script>
+</body>
+</html>
